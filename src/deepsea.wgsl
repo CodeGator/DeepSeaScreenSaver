@@ -25,6 +25,10 @@ fn vs(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f {
     return vec4f(uv * 2.0 - 1.0, 0.0, 1.0);
 }
 
+fn sq(x: f32) -> f32 {
+    return x * x;
+}
+
 fn hash(n: f32) -> f32 {
     var x = bitcast<u32>(n + 1.5);
     x = (x ^ (x >> 16u)) * 0x45d9f3bu;
@@ -134,7 +138,7 @@ fn comb(w: vec2f, i: f32, home: Home) -> vec3f {
             light += c * smoothstep(px * 1.8, 0.0, abs(q.x - x)) * pow(1.0 - s, 1.2) * beads * 0.35;
         }
     }
-    light += c * exp(-length(q) / (size * 1.2)) * 0.06;
+    light += c * exp(-sq(length(q) / (size * 0.9))) * 0.06;
     return light * (0.30 + 0.75 * near)
          * smoothstep(0.0, 0.04, home.life) * smoothstep(1.0, 0.96, home.life);
 }
@@ -162,7 +166,7 @@ fn jellyfish(w: vec2f, i: f32) -> vec3f {
     let surge = 0.55 * size * (stroke - smoothstep(0.26, 1.0, ph));
     let at = home.at + vec2f(0.0, surge);
     var q = w - at;
-    if (abs(q.x) > size * select(4.0, 5.0, nettle) || q.y > size * 3.0 || q.y < -size * select(8.0, 11.0, nettle)) {
+    if (abs(q.x) > size * select(4.0, 5.0, nettle) || q.y > size * 3.0 || q.y < -size * select(select(8.0, 11.0, crown), 12.0, nettle)) {
         return vec3f(0.0);
     }
     // Far ones are out of focus, and lost a little in the murk.
@@ -185,7 +189,7 @@ fn jellyfish(w: vec2f, i: f32) -> vec3f {
     // The bell: a see-through dome, boxier than an ellipse, with a scalloped hem.
     let e = vec2f(q.x / wide, q.y / tall);
     let n = 2.4;
-    let r = pow(pow(abs(e.x), n) + pow(max(e.y, 0.0), n) + pow(max(-e.y, 0.0), 2.0), 1.0 / n);
+    let r = pow(pow(abs(e.x), n) + pow(max(e.y, 0.0), n) + sq(max(-e.y, 0.0)), 1.0 / n);
     // The nettle's hem is deeply lobed, the crown's nearly straight.
     let lobes = select(select(0.05 * abs(sin(e.x * 13.0)), 0.03 * abs(sin(e.x * 22.0)), crown),
                        0.17 * abs(sin(e.x * 4.5)), nettle);
@@ -201,19 +205,19 @@ fn jellyfish(w: vec2f, i: f32) -> vec3f {
     let canals = pow(abs(sin(atan2(e.x, e.y + 0.45) * 12.0)), 14.0);
     light += c * inside * canals * (1.0 - rim) * 0.17 * smoothstep(0.1, 0.4, r);
     // The thick muscle ring around the margin.
-    light += mix(c, vec3f(1.0), 0.35) * inside * exp(-pow((e.y - hem - 0.06) * 8.0, 2.0)) * 0.55;
+    light += mix(c, vec3f(1.0), 0.35) * inside * exp(-sq((e.y - hem - 0.06) * 8.0)) * 0.55;
     // A soft sheen where the light catches the crown.
     let sheen = length((e - vec2f(-0.34, 0.50)) * vec2f(1.0, 2.4));
-    light += vec3f(0.8, 0.95, 1.0) * inside * exp(-pow(sheen * 3.2, 2.0)) * 0.12;
+    light += vec3f(0.8, 0.95, 1.0) * inside * exp(-sq(sheen * 3.2)) * 0.12;
     // The four gonads: pale horseshoes showing through the middle.
     for (var k = -1.0; k <= 1.0; k += 1.0) {
         let g = (e - vec2f(k * 0.30, 0.22 + 0.06 * k * k)) * vec2f(1.0, 2.1);
-        let ring = exp(-pow((length(g) - 0.24) * 11.0, 2.0)) * (1.0 - 0.6 * smoothstep(0.0, -0.3, g.y));
+        let ring = exp(-sq((length(g) - 0.24) * 11.0)) * (1.0 - 0.6 * smoothstep(0.0, -0.3, g.y));
         light += mix(c, vec3f(1.0), 0.55) * ring * inside * (0.34 - 0.10 * k * k) * select(1.0, 0.0, crown);
     }
     if (crown) {
         // The groove around the crown, and flashes running round the margin like an alarm.
-        light += mix(c, vec3f(1.0), 0.4) * inside * exp(-pow((e.y - (0.30 - 0.14 * e.x * e.x)) * 13.0, 2.0)) * 0.55;
+        light += mix(c, vec3f(1.0), 0.4) * inside * exp(-sq((e.y - (0.30 - 0.14 * e.x * e.x)) * 13.0)) * 0.55;
         let flash = pow(0.5 + 0.5 * sin(e.x * 4.0 - t * 3.0 + h * 20.0), 12.0) * pow(0.5 + 0.5 * sin(t * 0.35 + h * 50.0), 3.0);
         light += vec3f(0.6, 0.9, 1.0) * inside * flash * rim * 1.4;
     }
@@ -257,7 +261,7 @@ fn jellyfish(w: vec2f, i: f32) -> vec3f {
         }
     }
     // A faint halo where the glow scatters in the water.
-    light += c * exp(-length(q / vec2f(1.0, 0.9)) / (size * 0.9)) * 0.08;
+    light += c * exp(-sq(length(q / vec2f(1.0, 0.9)) / (size * 1.1))) * 0.08;
     // Nearer ones are brighter; all breathe with their own beat.
     return light * (0.30 + 0.75 * near) * (0.8 + 0.35 * squeeze)
          * smoothstep(0.0, 0.04, life) * smoothstep(1.0, 0.96, life);
@@ -318,7 +322,7 @@ fn limb(p: vec2f, a: vec2f, b: vec2f, ra: f32, rb: f32) -> f32 {
 fn whale_body(q: vec2f, t: f32, rays: f32) -> vec4f {
     let along = clamp((q.x + 1.0) / 2.0, 0.0, 1.0);
     // The whole body undulates, most at the tail, which beats up and down.
-    let bend = 0.09 * pow(1.0 - along, 2.0) * sin(t * 1.25 - (1.0 - along) * 3.5);
+    let bend = 0.09 * sq(1.0 - along) * sin(t * 1.25 - (1.0 - along) * 3.5);
     let y = q.y - bend - 0.03 * along;
     // Blunt head, long taper to the narrow tail stock.
     let girth = 0.27 * pow(along, 0.75) * sqrt(max(0.0, 1.0 - pow(along, 6.0))) + 0.022;
@@ -337,14 +341,14 @@ fn whale_body(q: vec2f, t: f32, rays: f32) -> vec4f {
 
     // Light comes from above: the back catches a cool rim of it, the belly is paler.
     let side = clamp(y / max(girth, 0.03), -1.0, 1.0);
-    let rim = exp(-pow((d + 0.012) * 26.0, 2.0)) * smoothstep(0.1, 0.8, side) * (0.35 + 2.5 * rays);
+    let rim = exp(-sq((d + 0.012) * 26.0)) * smoothstep(0.1, 0.8, side) * (0.35 + 2.5 * rays);
     var col = vec3f(0.000, 0.003, 0.008) + vec3f(0.010, 0.030, 0.042) * smoothstep(0.0, -0.9, side);
-    // Pleats along the throat.
-    col += vec3f(0.006, 0.018, 0.026) * pow(abs(sin(q.x * 75.0)), 8.0) * smoothstep(-0.2, -0.8, side)
-         * smoothstep(0.1, 0.5, along) * smoothstep(0.98, 0.8, along) * step(0.0, q.x - 0.0);
+    // Pleats along the throat: a few broad, soft folds, not fine lines.
+    col += vec3f(0.004, 0.012, 0.018) * (0.5 + 0.5 * sin(q.x * 38.0)) * smoothstep(-0.2, -0.8, side)
+         * smoothstep(0.1, 0.5, along) * smoothstep(0.98, 0.8, along) * hide;
     col += vec3f(0.035, 0.12, 0.17) * rim;
     // A small dark eye behind the corner of the mouth, in a paler patch.
-    col += vec3f(0.05, 0.10, 0.12) * exp(-pow(length(q - vec2f(0.74, -0.06)) / 0.02, 2.0)) * 0.6;
+    col += vec3f(0.05, 0.10, 0.12) * exp(-sq(length(q - vec2f(0.74, -0.06)) / 0.02)) * 0.6;
     return vec4f(col, hide * 0.94);
 }
 
@@ -437,7 +441,7 @@ fn angler(w: vec2f, p: f32, dir: f32, seed: f32) -> vec3f {
     // What the lure shows of the fish: its outline, and a row of teeth below.
     let e = q / vec2f(0.09, 0.062);
     let lit = 1.0 / (1.0 + 90.0 * dot(q - lure, q - lure));
-    light += warm * exp(-pow((length(e) - 1.0) * 9.0, 2.0)) * (0.02 + 0.30 * lit);
+    light += warm * exp(-sq((length(e) - 1.0) * 9.0)) * (0.02 + 0.30 * lit);
     for (var k = 0.0; k < 2.0; k += 1.0) {
         let row = q.y + 0.016 - k * 0.026;
         let tooth = fract(q.x * 190.0 + k * 0.5);
@@ -466,7 +470,7 @@ fn school(w: vec2f, p: f32, dir: f32, seed: f32) -> vec3f {
         let swish = 0.5 * sin(t * 6.0 + i * 1.7);
         let tail = (q - vec2f(-0.016, 0.004 * swish)) / vec2f(0.007, 0.0045 + 0.002 * abs(swish));
         let body = smoothstep(px * 1.5, -px * 1.5, (length(e) - 1.0) * 0.006);
-        let rim = exp(-pow((length(e) - 1.0) * 5.0, 2.0));
+        let rim = exp(-sq((length(e) - 1.0) * 5.0));
         light += vec3f(0.35, 0.65, 0.85) * (body * 0.05 + rim * 0.07) * smoothstep(1.4, 1.0, length(e));
         light += vec3f(0.35, 0.65, 0.85) * smoothstep(px * 1.5, -px * 1.5, (length(tail) - 1.0) * 0.004) * 0.05;
         for (var k = 0.0; k < 3.0; k += 1.0) {
@@ -523,8 +527,9 @@ fn scene(p: vec2f) -> vec3f {
     let w = (p - vec2f(aspect * 0.5, 0.5)) * u.scale + u.offset;
     let t = u.time;
 
-    // Darkness below, a little blue light filtering from far above.
-    let up = smoothstep(-0.55, 1.6, w.y);
+    // Darkness below, a little blue light filtering from far above. The gradient is the one thing
+    // that never moves, so it drifts very slowly, to spare the display.
+    let up = smoothstep(-0.55, 1.6, w.y + 0.12 * sin(t * 0.011));
     var col = mix(vec3f(0.0015, 0.006, 0.014), vec3f(0.010, 0.070, 0.135), up * up + up * 0.15);
     let rays = shafts(w);
     col += vec3f(0.012, 0.062, 0.088) * rays * 1.5;

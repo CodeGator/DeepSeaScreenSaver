@@ -8,6 +8,11 @@ use bytemuck::{Pod, Zeroable};
 pub const STEP: f32 = 1.0 / 60.0;
 /// How long the picture takes to fade once its time is up.
 const FADE_OUT: f32 = 20.0;
+/// How long it takes to come up from black when it starts, so that it does not flash on.
+const FADE_IN: f32 = 2.0;
+/// How bright the picture has become by the time it starts to fade, having dimmed slowly from
+/// the half way point.
+const DIMMED: f32 = 0.6;
 
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable)]
@@ -51,10 +56,22 @@ impl Place {
     }
 }
 
-/// 1 while the picture shows, falling to 0 once it has had `dark_after` seconds, so that nothing
-/// burns into the display. None means that it never goes dark.
+fn smooth(from: f32, to: f32, x: f32) -> f32 {
+    let k = ((x - from) / (to - from)).clamp(0.0, 1.0);
+    k * k * (3.0 - 2.0 * k)
+}
+
+/// How bright the picture is, from 0 to 1. It comes up from black, and if it is to go dark after
+/// `dark_after` seconds it dims slowly from the half way point, then fades out, so that nothing
+/// burns into the display. None means that it never goes dark, or dims.
 pub fn brightness(seconds: f32, dark_after: Option<f32>) -> f32 {
-    dark_after.map_or(1.0, |end| ((end - seconds) / FADE_OUT).clamp(0.0, 1.0))
+    let rise = smooth(0.0, FADE_IN, seconds);
+    let Some(end) = dark_after else {
+        return rise;
+    };
+    let dim =
+        1.0 - (1.0 - DIMMED) * smooth(end / 2.0, (end - FADE_OUT).max(end / 2.0 + 1.0), seconds);
+    rise * dim * ((end - seconds) / FADE_OUT).clamp(0.0, 1.0)
 }
 
 pub struct Scene {
@@ -192,10 +209,22 @@ mod tests {
     }
 
     #[test]
-    fn goes_dark_only_when_asked() {
-        assert_eq!(brightness(0.0, Some(900.0)), 1.0);
-        assert_eq!(brightness(890.0, Some(900.0)), 0.5);
-        assert_eq!(brightness(1000.0, Some(900.0)), 0.0);
+    fn comes_up_from_black() {
+        assert_eq!(brightness(0.0, None), 0.0);
+        assert_eq!(brightness(FADE_IN, None), 1.0);
         assert_eq!(brightness(1e6, None), 1.0);
+    }
+
+    #[test]
+    fn dims_slowly_and_goes_dark_only_when_asked() {
+        let end = Some(900.0);
+        assert_eq!(brightness(10.0, end), 1.0);
+        assert_eq!(brightness(450.0, end), 1.0);
+        let midway = brightness(665.0, end);
+        assert!(midway > DIMMED && midway < 1.0, "{midway}");
+        // Fully dimmed as the fade out begins, and half of that half way through it.
+        assert!((brightness(880.0, end) - DIMMED).abs() < 1e-4);
+        assert!((brightness(890.0, end) - DIMMED / 2.0).abs() < 1e-4);
+        assert_eq!(brightness(1000.0, end), 0.0);
     }
 }

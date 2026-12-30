@@ -77,7 +77,7 @@ The installer is not code-signed, so Windows may warn before running it.
 | Jellyfish | Few, some or many |
 | Whale | Off, now and then, or often |
 | Activity | From 1, calm, to 5, lively |
-| Go Dark After | 15 minutes, 30 minutes, 1 hour, or never, to protect the display |
+| Go Dark After | 15 minutes, 30 minutes, 1 hour, or never, to protect the display. It dims slowly from the half way point, then fades out |
 | Dim and slow down on battery | Dimmer, and half as much work, while unplugged |
 
 <img alt="The Settings window" src="docs/images/settings.png" width="304">
